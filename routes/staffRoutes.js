@@ -5,6 +5,7 @@ import Appointment from "../models/Appointment.js";
 import Patient from "../models/Patient.js";
 import Doctor from "../models/Doctor.js";
 import Admission from "../models/Admission.js";
+import Consultation from "../models/Consultation.js";
 import crypto from "crypto";
 import generateAppointmentId from "../utils/generateAppointmentId.js";
 
@@ -189,6 +190,31 @@ router.get("/appointments/today", async (_req, res) => {
   } catch (error) {
     console.error("Staff appointments error:", error.message);
     return res.status(500).json({ success: false, message: "Unable to load today's appointments" });
+  }
+});
+
+
+// Reception may print a completed visit's finalized prescription. Draft clinical notes are never exposed here.
+router.get("/appointments/:id/final-prescription", async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id || ""))) {
+      return res.status(400).json({ success: false, message: "Invalid appointment ID" });
+    }
+    const appointment = await Appointment.findById(req.params.id);
+    if (!appointment) return res.status(404).json({ success: false, message: "Appointment not found" });
+    if (!["COMPLETED", "DONE"].includes(String(appointment.status || "").toUpperCase())) {
+      return res.status(409).json({ success: false, message: "Prescription is available after the doctor completes the consultation" });
+    }
+    const consultation = await Consultation.findOne({ appointmentId: appointment._id, status: "FINALIZED" })
+      .populate("patientId", "name phone dateOfBirth gender address")
+      .populate("doctorId", "name specialization qualification department")
+      .populate("appointmentId", "appointmentId appointmentDate appointmentTime status reason")
+      .lean();
+    if (!consultation) return res.status(404).json({ success: false, message: "Finalized prescription not found for this appointment" });
+    return res.json({ success: true, consultation });
+  } catch (error) {
+    console.error("Staff final prescription fetch error:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to load finalized prescription" });
   }
 });
 
