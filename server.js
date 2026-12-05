@@ -27,15 +27,36 @@ dotenv.config();
 const app = express();
 
 // ================================
-// Middleware
+// CORS Configuration
 // ================================
+
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  "https://cityhospitalbuxar.com",
+  "https://www.cityhospitalbuxar.com",
+].filter(Boolean);
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      console.warn("Blocked by CORS:", origin);
+      return callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   })
 );
+// ================================
+// Body Parser Middleware
+// ================================
 
 app.use(express.json({ limit: "10kb" }));
 app.use(express.urlencoded({ extended: true }));
